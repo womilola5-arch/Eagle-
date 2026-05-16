@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXUS — Precision Deployment Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Syne:wght@400;500;600;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root {
+  --black: #080809;
+  --charcoal: #111114;
+  --surface: #16161a;
+  --surface2: #1e1e24;
+  --border: rgba(255,255,255,0.06);
+  --border-bright: rgba(0,245,255,0.25);
+  --cyan: #00F5FF;
+  --cyan-dim: rgba(0,245,255,0.15);
+  --cyan-glow: rgba(0,245,255,0.4);
+  --amber: #FFB300;
+  --amber-dim: rgba(255,179,0,0.15);
+  --purple: #7B4FFF;
+  --purple-dim: rgba(123,79,255,0.12);
+  --text: #E8E8F0;
+  --text-muted: #6E6E80;
+  --text-dim: #3A3A48;
+  --font-display: 'Syne', sans-serif;
+  --font-body: 'Instrument Sans', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--black);
+  color: var(--text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  cursor: none;
+}
+
+/* ─── CURSOR ─── */
+#cursor {
+  position: fixed;
+  width: 10px; height: 10px;
+  background: var(--cyan);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  mix-blend-mode: difference;
+  transition: transform 0.1s ease, opacity 0.2s;
+  transform: translate(-50%, -50%);
+}
+#cursor-ring {
+  position: fixed;
+  width: 36px; height: 36px;
+  border: 1px solid rgba(0,245,255,0.5);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9998;
+  transform: translate(-50%, -50%);
+  transition: width 0.3s, height 0.3s, border-color 0.3s;
+}
+body:has(a:hover) #cursor-ring,
+body:has(button:hover) #cursor-ring {
+  width: 56px; height: 56px;
+  border-color: var(--cyan);
+}
+
+/* ─── LOADER ─── */
+#loader {
+  position: fixed; inset: 0;
+  background: var(--black);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  transition: opacity 0.8s ease, visibility 0.8s;
+}
+#loader.hidden { opacity: 0; visibility: hidden; }
+.loader-logo {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: var(--text);
+}
+.loader-logo span { color: var(--cyan); }
+.loader-bar-wrap {
+  width: 240px; height: 1px;
+  background: var(--border);
+  position: relative;
+  overflow: hidden;
+}
+.loader-bar {
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  width: 0%;
+  transition: width 0.05s linear;
+  box-shadow: 0 0 12px var(--cyan);
+}
+.loader-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.15em;
+}
+
+/* ─── CANVAS ─── */
+#bg-canvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.7;
+}
+
+/* ─── NAV ─── */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  padding: 24px 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid transparent;
+  transition: all 0.4s;
+}
+nav.scrolled {
+  background: rgba(8,8,9,0.85);
+  backdrop-filter: blur(20px);
+  border-bottom-color: var(--border);
+}
+.nav-logo {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+  color: var(--text);
+  text-decoration: none;
+}
+.nav-logo span { color: var(--cyan); }
+.nav-links {
+  display: flex;
+  gap: 40px;
+  list-style: none;
+}
+.nav-links a {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: color 0.2s;
+}
+.nav-links a:hover { color: var(--cyan); }
+.nav-cta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 10px 24px;
+  border: 1px solid var(--border-bright);
+  color: var(--cyan);
+  background: transparent;
+  cursor: none;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+}
+.nav-cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cyan-dim);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.nav-cta:hover::before { opacity: 1; }
+.nav-cta:hover { box-shadow: 0 0 20px var(--cyan-glow); }
+
+/* ─── SECTIONS ─── */
+section {
+  position: relative;
+  z-index: 1;
+}
+
+/* ─── HERO ─── */
+#hero {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  align-items: center;
+  padding: 0 48px 0 80px;
+  gap: 40px;
+}
+.hero-left {
+  padding-top: 80px;
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 1s ease 0.5s, transform 1s ease 0.5s;
+}
+.hero-left.visible { opacity: 1; transform: translateY(0); }
+
+.hero-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--cyan);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 36px;
+}
+.hero-tag::before {
+  content: '';
+  display: block;
+  width: 32px; height: 1px;
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+}
+
+.hero-h1 {
+  font-family: var(--font-display);
+  font-size: clamp(42px, 5vw, 72px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin-bottom: 28px;
+}
+.hero-h1 em {
+  font-style: normal;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(0,245,255,0.5);
+}
+
+.hero-sub {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  max-width: 480px;
+  margin-bottom: 52px;
+}
+
+.hero-cta-wrap {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.btn-primary {
+  position: relative;
+  padding: 16px 36px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--black);
+  background: var(--cyan);
+  border: none;
+  cursor: none;
+  overflow: hidden;
+  transition: all 0.3s;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.btn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 30%, rgba(255,255,255,0.3) 50%, transparent 70%);
+  transform: translateX(-100%);
+  transition: transform 0.5s;
+}
+.btn-primary:hover::before { transform: translateX(100%); }
+.btn-primary:hover { box-shadow: 0 0 40px var(--cyan-glow), 0 0 80px rgba(0,245,255,0.2); transform: translateY(-2px); }
+
+.btn-ghost {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  cursor: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: color 0.2s;
+}
+.btn-ghost:hover { color: var(--text); }
+.btn-ghost svg { transition: transform 0.3s; }
+.btn-ghost:hover svg { transform: translateX(4px); }
+
+.hero-stats {
+  display: flex;
+  gap: 40px;
+  margin-top: 64px;
+  padding-top: 40px;
+  border-top: 1px solid var(--border);
+}
+.stat-item {}
+.stat-num {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text);
+}
+.stat-num span { color: var(--cyan); }
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.hero-right {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hero-3d-display {
+  width: 100%;
+  height: 600px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hero-glow-orb {
+  position: absolute;
+  width: 300px; height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0,245,255,0.08) 0%, transparent 70%);
+  animation: orb-pulse 4s ease-in-out infinite;
+}
+@keyframes orb-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.6; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+
+.scroll-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 80px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+.scroll-line {
+  width: 1px;
+  height: 48px;
+  background: linear-gradient(to bottom, transparent, var(--text-dim));
+  animation: scroll-anim 2s ease-in-out infinite;
+}
+@keyframes scroll-anim {
+  0%, 100% { transform: scaleY(1); opacity: 0.5; }
+  50% { transform: scaleY(0.5); opacity: 1; }
+}
+
+/* ─── EDGE SECTION ─── */
+#edge {
+  padding: 120px 80px;
+  border-top: 1px solid var(--border);
+}
+.edge-grid {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 80px;
+  align-items: start;
+}
+.edge-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--cyan);
+  text-transform: uppercase;
+  margin-bottom: 20px;
+}
+.edge-h2 {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+}
+.edge-items {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border);
+}
+.edge-item {
+  background: var(--black);
+  padding: 36px 32px;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.3s;
+}
+.edge-item::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  transform: scaleX(0);
+  transition: transform 0.4s;
+}
+.edge-item:hover::before { transform: scaleX(1); }
+.edge-item:hover { background: var(--charcoal); }
+.edge-icon {
+  width: 36px; height: 36px;
+  border: 1px solid var(--border-bright);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+  color: var(--cyan);
+  font-size: 16px;
+}
+.edge-item-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.edge-item-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+/* ─── NEXUS FUNNEL ─── */
+#funnel {
+  padding: 80px 80px 120px;
+  border-top: 1px solid var(--border);
+}
+.funnel-header {
+  text-align: center;
+  margin-bottom: 80px;
+}
+.funnel-header .label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--amber);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.funnel-header .label::before,
+.funnel-header .label::after {
+  content: '';
+  display: block;
+  width: 24px; height: 1px;
+  background: var(--amber);
+}
+.funnel-header h2 {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 4vw, 56px);
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.funnel-wizard {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+/* Progress */
+.funnel-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin-bottom: 64px;
+  position: relative;
+}
+.progress-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.progress-step-num {
+  width: 40px; height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-muted);
+  transition: all 0.4s;
+  position: relative;
+  z-index: 1;
+  background: var(--black);
+}
+.progress-step.active .progress-step-num {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 16px rgba(0,245,255,0.3);
+}
+.progress-step.done .progress-step-num {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: var(--black);
+}
+.progress-step-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  transition: color 0.4s;
+}
+.progress-step.active .progress-step-label { color: var(--text-muted); }
+.progress-line {
+  width: 80px; height: 1px;
+  background: var(--border);
+  margin: 0 4px;
+  position: relative;
+}
+.progress-line.filled::after {
+  content: '';
+  position: absolute;
+  left: 0; top: 0;
+  height: 100%;
+  width: 0%;
+  background: var(--cyan);
+  box-shadow: 0 0 6px var(--cyan);
+  animation: fill-line 0.5s ease forwards;
+}
+@keyframes fill-line { to { width: 100%; } }
+
+/* Steps */
+.funnel-step { display: none; }
+.funnel-step.active { display: block; animation: step-in 0.5s ease; }
+@keyframes step-in {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.step-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.step-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  margin-bottom: 40px;
+}
+
+/* Category cards */
+.category-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 48px;
+}
+.cat-card {
+  border: 1px solid var(--border);
+  padding: 36px 28px;
+  cursor: none;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+  background: var(--charcoal);
+}
+.cat-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--cyan-dim) 0%, transparent 60%);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.cat-card:hover::after { opacity: 1; }
+.cat-card:hover { border-color: var(--border-bright); transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0,0,0,0.4), 0 0 20px rgba(0,245,255,0.1); }
+.cat-card.selected {
+  border-color: var(--cyan);
+  background: rgba(0,245,255,0.05);
+  box-shadow: 0 0 30px rgba(0,245,255,0.15);
+}
+.cat-card.selected::after { opacity: 1; }
+.cat-card.selected .scan-line { animation: scan 1.5s ease forwards; }
+@keyframes scan {
+  from { top: 0; opacity: 1; }
+  to { top: 100%; opacity: 0; }
+}
+.scan-line {
+  position: absolute;
+  left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  top: -2px;
+  box-shadow: 0 0 8px var(--cyan);
+}
+.cat-icon {
+  font-size: 32px;
+  margin-bottom: 20px;
+  display: block;
+}
+.cat-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.cat-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+.cat-check {
+  position: absolute;
+  top: 16px; right: 16px;
+  width: 20px; height: 20px;
+  border: 1px solid var(--border-bright);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--cyan);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.cat-card.selected .cat-check { opacity: 1; background: var(--cyan); color: var(--black); }
+
+/* Complexity matrix */
+.matrix-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 48px;
+}
+.matrix-item { }
+.matrix-label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.matrix-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.matrix-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--cyan);
+}
+.matrix-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  outline: none;
+  cursor: none;
+  position: relative;
+}
+.matrix-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--cyan);
+  cursor: none;
+  box-shadow: 0 0 12px var(--cyan);
+  border: 2px solid var(--black);
+}
+.matrix-slider::-moz-range-thumb {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--cyan);
+  cursor: none;
+  box-shadow: 0 0 12px var(--cyan);
+  border: 2px solid var(--black);
+}
+
+/* Timeline chips */
+.timeline-chips {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 48px;
+}
+.chip {
+  padding: 8px 20px;
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  cursor: none;
+  transition: all 0.2s;
+  background: var(--charcoal);
+}
+.chip:hover { border-color: var(--border-bright); color: var(--text); }
+.chip.selected { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); box-shadow: 0 0 12px rgba(0,245,255,0.15); }
+
+/* Output cockpit */
+.cockpit {
+  background: var(--charcoal);
+  border: 1px solid var(--border);
+  padding: 48px;
+  position: relative;
+  overflow: hidden;
+}
+.cockpit::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--cyan) 30%, var(--amber) 70%, transparent 100%);
+  box-shadow: 0 0 8px var(--cyan);
+}
+.cockpit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  margin-bottom: 40px;
+}
+.cockpit-metric {}
+.cockpit-metric-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.cockpit-metric-val {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--cyan);
+  transition: all 0.3s;
+}
+.cockpit-metric-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+.cockpit-team {
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
+  margin-bottom: 40px;
+}
+.cockpit-team-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+.team-dots {
+  display: flex;
+  gap: 8px;
+}
+.team-dot {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: var(--surface2);
+  border: 1px solid var(--border-bright);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  transition: all 0.3s;
+}
+
+/* Step nav */
+.step-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.btn-next {
+  padding: 14px 32px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: var(--cyan);
+  color: var(--black);
+  border: none;
+  cursor: none;
+  transition: all 0.3s;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.btn-next:hover { box-shadow: 0 0 24px var(--cyan-glow); transform: translateY(-2px); }
+.btn-next:disabled { opacity: 0.3; cursor: not-allowed; }
+.btn-back {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  cursor: none;
+  transition: color 0.2s;
+}
+.btn-back:hover { color: var(--text); }
+
+/* ─── PRICING ─── */
+#pricing {
+  padding: 120px 80px;
+  border-top: 1px solid var(--border);
+}
+.pricing-header {
+  text-align: center;
+  margin-bottom: 80px;
+}
+.pricing-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--purple);
+  text-transform: uppercase;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.pricing-label::before, .pricing-label::after {
+  content: '';
+  display: block;
+  width: 24px; height: 1px;
+  background: var(--purple);
+}
+.pricing-h2 {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 4vw, 56px);
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.pricing-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.tier {
+  border: 1px solid var(--border);
+  background: var(--charcoal);
+  padding: 48px 36px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.4s;
+}
+.tier:hover { transform: translateY(-8px); }
+
+.tier-circuit {
+  position: absolute;
+  top: 0; right: 0;
+  width: 120px; height: 120px;
+  opacity: 0.06;
+  pointer-events: none;
+}
+
+/* Foundation */
+.tier-foundation { }
+.tier-foundation:hover { border-color: rgba(255,255,255,0.15); box-shadow: 0 40px 80px rgba(0,0,0,0.4); }
+
+/* Accelerator */
+.tier-accelerator {
+  border-color: rgba(0,245,255,0.2);
+  background: linear-gradient(180deg, rgba(0,245,255,0.05) 0%, var(--charcoal) 40%);
+}
+.tier-accelerator::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--cyan);
+  opacity: 0;
+  animation: pulse-border 3s ease-in-out infinite;
+}
+@keyframes pulse-border {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.4; }
+}
+.tier-accelerator:hover { border-color: var(--cyan); box-shadow: 0 0 60px rgba(0,245,255,0.15), 0 40px 80px rgba(0,0,0,0.4); }
+
+/* Nexus Max */
+.tier-max {
+  border-color: rgba(255,179,0,0.15);
+  background: linear-gradient(180deg, rgba(255,179,0,0.04) 0%, var(--charcoal) 40%);
+}
+.tier-max:hover { border-color: rgba(255,179,0,0.4); box-shadow: 0 0 60px rgba(255,179,0,0.1), 0 40px 80px rgba(0,0,0,0.5); }
+.tier-max::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--amber), transparent);
+  box-shadow: 0 0 8px var(--amber);
+}
+
+.tier-badge {
+  position: absolute;
+  top: -1px; right: 28px;
+  padding: 5px 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.badge-popular {
+  background: var(--cyan);
+  color: var(--black);
+}
+.badge-max {
+  background: var(--amber);
+  color: var(--black);
+}
+
+.tier-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.tier-price {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 4px;
+  letter-spacing: -0.02em;
+}
+.tier-price sup { font-size: 24px; vertical-align: super; }
+.tier-period {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.1em;
+  margin-bottom: 32px;
+}
+
+.tier-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 28px 0;
+}
+
+.tier-features {
+  list-style: none;
+  margin-bottom: 36px;
+}
+.tier-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+  color: var(--text-muted);
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+.tier-features li:last-child { border-bottom: none; }
+.feat-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--cyan);
+  font-size: 12px;
+}
+.tier-accelerator .feat-icon { color: var(--cyan); }
+.tier-max .feat-icon { color: var(--amber); }
+
+.tier-cta {
+  width: 100%;
+  padding: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: none;
+  transition: all 0.3s;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+}
+.tier-cta:hover { border-color: rgba(255,255,255,0.2); color: var(--text); }
+.tier-accelerator .tier-cta {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: var(--cyan-dim);
+}
+.tier-accelerator .tier-cta:hover { background: rgba(0,245,255,0.2); box-shadow: 0 0 20px rgba(0,245,255,0.2); }
+.tier-max .tier-cta {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: rgba(255,179,0,0.08);
+}
+.tier-max .tier-cta:hover { background: rgba(255,179,0,0.15); box-shadow: 0 0 20px rgba(255,179,0,0.2); }
+
+/* ─── DEPLOYMENTS ─── */
+#deployments {
+  padding: 120px 80px;
+  border-top: 1px solid var(--border);
+  overflow: hidden;
+}
+.deploy-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 48px;
+}
+.deploy-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--cyan);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+.deploy-h2 {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+.deploy-scroll-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.1em;
+}
+
+.deploy-track {
+  display: flex;
+  gap: 24px;
+  overflow-x: auto;
+  padding-bottom: 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  cursor: grab;
+}
+.deploy-track:active { cursor: grabbing; }
+.deploy-track::-webkit-scrollbar { height: 2px; }
+.deploy-track::-webkit-scrollbar-track { background: transparent; }
+.deploy-track::-webkit-scrollbar-thumb { background: var(--border); }
+
+.deploy-card {
+  flex: 0 0 340px;
+  border: 1px solid var(--border);
+  background: var(--charcoal);
+  overflow: hidden;
+  position: relative;
+  transition: all 0.4s;
+  transform-style: preserve-3d;
+}
+.deploy-card:hover {
+  border-color: var(--border-bright);
+  transform: perspective(800px) rotateY(-3deg) translateY(-4px);
+  box-shadow: 20px 20px 60px rgba(0,0,0,0.5);
+}
+.deploy-img {
+  width: 100%;
+  height: 200px;
+  background: var(--surface2);
+  position: relative;
+  overflow: hidden;
+}
+.deploy-mock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+}
+.mock-bar {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--surface);
+}
+.mock-bar.accent { background: linear-gradient(90deg, var(--cyan-dim), rgba(0,245,255,0.05)); width: 60%; }
+.mock-bar.wide { width: 90%; }
+.mock-bar.mid { width: 70%; }
+.mock-bar.short { width: 40%; }
+.deploy-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.85);
+  opacity: 0;
+  transition: opacity 0.3s;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 20px;
+  gap: 6px;
+}
+.deploy-card:hover .deploy-overlay { opacity: 1; }
+.overlay-stack-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+.overlay-stack {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.stack-tag {
+  padding: 3px 8px;
+  border: 1px solid var(--border-bright);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--cyan);
+  letter-spacing: 0.08em;
+}
+.deploy-info {
+  padding: 24px;
+}
+.deploy-cat {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--amber);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.deploy-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.deploy-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ─── FOOTER ─── */
+footer {
+  padding: 80px 80px 48px;
+  border-top: 1px solid var(--border);
+  position: relative;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr auto;
+  gap: 80px;
+  margin-bottom: 64px;
+}
+.footer-brand { }
+.footer-logo {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--text);
+  margin-bottom: 16px;
+}
+.footer-logo span { color: var(--cyan); }
+.footer-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.7;
+  margin-bottom: 24px;
+}
+.footer-trust {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.trust-badge {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+.footer-links { }
+.footer-links-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 20px;
+}
+.footer-links ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.footer-links a {
+  font-size: 14px;
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.footer-links a:hover { color: var(--cyan); }
+
+.footer-cta-block {
+  text-align: right;
+}
+.footer-cta-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+.footer-cta-text {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 20px;
+  line-height: 1.2;
+}
+
+.footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
+}
+.footer-copy {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+.footer-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+.footer-mono span {
+  color: var(--cyan);
+  animation: blink 1.5s step-end infinite;
+}
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* ─── SCROLL REVEAL ─── */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 1024px) {
+  #hero { grid-template-columns: 1fr; padding: 120px 40px 60px; }
+  .hero-right { display: none; }
+  nav { padding: 20px 32px; }
+  .nav-links { display: none; }
+  #edge { padding: 80px 40px; }
+  .edge-grid { grid-template-columns: 1fr; gap: 40px; }
+  .edge-items { grid-template-columns: repeat(2, 1fr); }
+  #funnel { padding: 80px 40px; }
+  .category-cards { grid-template-columns: 1fr; }
+  .matrix-grid { grid-template-columns: 1fr; }
+  .cockpit-grid { grid-template-columns: repeat(2, 1fr); }
+  #pricing { padding: 80px 40px; }
+  .pricing-tiers { grid-template-columns: 1fr; max-width: 480px; }
+  #deployments { padding: 80px 40px; }
+  .deploy-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+  footer { padding: 60px 40px 40px; }
+  .footer-grid { grid-template-columns: 1fr; gap: 40px; }
+  .footer-cta-block { text-align: left; }
+}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-logo">NEX<span>U</span>S</div>
+  <div class="loader-bar-wrap"><div class="loader-bar" id="loader-bar"></div></div>
+  <div class="loader-text" id="loader-text">Initializing systems...</div>
+</div>
+
+<!-- CURSOR -->
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+
+<!-- 3D BACKGROUND -->
+<canvas id="bg-canvas"></canvas>
+
+<!-- NAV -->
+<nav id="nav">
+  <a href="#" class="nav-logo">NEX<span>U</span>S</a>
+  <ul class="nav-links">
+    <li><a href="#edge">Capability</a></li>
+    <li><a href="#funnel">Scope</a></li>
+    <li><a href="#pricing">Tiers</a></li>
+    <li><a href="#deployments">Work</a></li>
+  </ul>
+  <button class="nav-cta" onclick="document.getElementById('funnel').scrollIntoView({behavior:'smooth'})">Enter Nexus</button>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-left" id="hero-left">
+    <div class="hero-tag">Precision deployment studio &nbsp; v4.1.0</div>
+    <h1 class="hero-h1">We engineer digital<br><em>infrastructure</em><br>that scales silently.</h1>
+    <p class="hero-sub">Vision → elite execution. No bloated processes. No junior teams. Just precision deployment of websites, apps, and games that dominate.</p>
+    <div class="hero-cta-wrap">
+      <button class="btn-primary" onclick="document.getElementById('funnel').scrollIntoView({behavior:'smooth'})">Enter the Scoping Nexus</button>
+      <button class="btn-ghost" onclick="document.getElementById('deployments').scrollIntoView({behavior:'smooth'})">
+        View deployments
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="hero-stats">
+      <div class="stat-item">
+        <div class="stat-num">143<span>+</span></div>
+        <div class="stat-label">Systems deployed</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">19<span>d</span></div>
+        <div class="stat-label">Avg. MVP time</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">4.9<span>x</span></div>
+        <div class="stat-label">Avg. ROI horizon</div>
+      </div>
+    </div>
+  </div>
+  <div class="hero-right">
+    <div class="hero-3d-display">
+      <div class="hero-glow-orb"></div>
+    </div>
+  </div>
+  <div class="scroll-hint">
+    <div class="scroll-line"></div>
+    <span>Scroll for precision</span>
+  </div>
+</section>
+
+<!-- EDGE -->
+<section id="edge">
+  <div class="edge-grid reveal">
+    <div>
+      <div class="edge-label">The Engineering Edge</div>
+      <h2 class="edge-h2">Why principals choose NEXUS</h2>
+    </div>
+    <div class="edge-items">
+      <div class="edge-item">
+        <div class="edge-icon">⬡</div>
+        <div class="edge-item-title">Custom WebGL Renderers</div>
+        <div class="edge-item-desc">Hand-tuned GPU pipelines. 60fps target, not 60fps hope.</div>
+      </div>
+      <div class="edge-item">
+        <div class="edge-icon">⟳</div>
+        <div class="edge-item-title">Automated Pipelines</div>
+        <div class="edge-item-desc">CI/CD from day one. Zero-downtime deploys baked in by default.</div>
+      </div>
+      <div class="edge-item">
+        <div class="edge-icon">◈</div>
+        <div class="edge-item-title">Elite Talent Network</div>
+        <div class="edge-item-desc">Senior-only allocation. No bloat, no project padding.</div>
+      </div>
+      <div class="edge-item">
+        <div class="edge-icon">◉</div>
+        <div class="edge-item-title">AI Systems Integration</div>
+        <div class="edge-item-desc">LLM infra, embedding pipelines, real-time inference at scale.</div>
+      </div>
+      <div class="edge-item">
+        <div class="edge-icon">▣</div>
+        <div class="edge-item-title">Mobile-First Architecture</div>
+        <div class="edge-item-desc">React Native or native Swift/Kotlin. No hybrid compromises.</div>
+      </div>
+      <div class="edge-item">
+        <div class="edge-icon">⬨</div>
+        <div class="edge-item-title">Scoped. No Scope Creep.</div>
+        <div class="edge-item-desc">Fixed deliverables, transparent timelines. Founders sleep again.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCOPING NEXUS -->
+<section id="funnel">
+  <div class="funnel-header reveal">
+    <div class="label">Scoping Nexus</div>
+    <h2>Define your deployment</h2>
+  </div>
+
+  <div class="funnel-wizard reveal">
+    <!-- Progress -->
+    <div class="funnel-progress">
+      <div class="progress-step active" id="ps-1">
+        <div class="progress-step-num">01</div>
+        <div class="progress-step-label">Category</div>
+      </div>
+      <div class="progress-line" id="pl-1"></div>
+      <div class="progress-step" id="ps-2">
+        <div class="progress-step-num">02</div>
+        <div class="progress-step-label">Complexity</div>
+      </div>
+      <div class="progress-line" id="pl-2"></div>
+      <div class="progress-step" id="ps-3">
+        <div class="progress-step-num">03</div>
+        <div class="progress-step-label">Output</div>
+      </div>
+    </div>
+
+    <!-- Step 1 -->
+    <div class="funnel-step active" id="step-1">
+      <div class="step-title">Select deployment category</div>
+      <div class="step-sub">// One system. Absolute focus. No generalist waste.</div>
+      <div class="category-cards">
+        <div class="cat-card" onclick="selectCat(this, 'web')">
+          <div class="scan-line"></div>
+          <div class="cat-check">✓</div>
+          <span class="cat-icon">◻</span>
+          <div class="cat-title">Web Systems</div>
+          <div class="cat-desc">Marketing platforms, SaaS products, dashboards, e-commerce infrastructure.</div>
+        </div>
+        <div class="cat-card" onclick="selectCat(this, 'mobile')">
+          <div class="scan-line"></div>
+          <div class="cat-check">✓</div>
+          <span class="cat-icon">◱</span>
+          <div class="cat-title">Mobile Platforms</div>
+          <div class="cat-desc">iOS, Android, React Native. Consumer-grade polish, enterprise-grade stability.</div>
+        </div>
+        <div class="cat-card" onclick="selectCat(this, 'game')">
+          <div class="scan-line"></div>
+          <div class="cat-check">✓</div>
+          <span class="cat-icon">◈</span>
+          <div class="cat-title">Immersive Experiences</div>
+          <div class="cat-desc">Game worlds, WebGL experiences, XR platforms. Built to retain.</div>
+        </div>
+      </div>
+      <div class="step-nav">
+        <span></span>
+        <button class="btn-next" id="next-1" onclick="goStep(2)" disabled>Next: Complexity →</button>
+      </div>
+    </div>
+
+    <!-- Step 2 -->
+    <div class="funnel-step" id="step-2">
+      <div class="step-title">Configure complexity matrix</div>
+      <div class="step-sub">// Precision inputs. No guesswork on either side.</div>
+      <div class="matrix-grid">
+        <div class="matrix-item">
+          <div class="matrix-label">
+            <span class="matrix-name">Core Complexity</span>
+            <span class="matrix-val" id="v-complexity">5</span>
+          </div>
+          <input type="range" class="matrix-slider" min="1" max="10" value="5" oninput="updateMatrix('complexity', this.value)" id="s-complexity">
+        </div>
+        <div class="matrix-item">
+          <div class="matrix-label">
+            <span class="matrix-name">AI / Backend Intelligence</span>
+            <span class="matrix-val" id="v-ai">3</span>
+          </div>
+          <input type="range" class="matrix-slider" min="1" max="10" value="3" oninput="updateMatrix('ai', this.value)" id="s-ai">
+        </div>
+        <div class="matrix-item">
+          <div class="matrix-label">
+            <span class="matrix-name">Visual Fidelity</span>
+            <span class="matrix-val" id="v-visual">4</span>
+          </div>
+          <input type="range" class="matrix-slider" min="1" max="10" value="4" oninput="updateMatrix('visual', this.value)" id="s-visual">
+        </div>
+        <div class="matrix-item">
+          <div class="matrix-label">
+            <span class="matrix-name">Timeline Pressure</span>
+            <span class="matrix-val" id="v-timeline">5</span>
+          </div>
+          <input type="range" class="matrix-slider" min="1" max="10" value="5" oninput="updateMatrix('timeline', this.value)" id="s-timeline">
+        </div>
+      </div>
+      <div style="margin-bottom: 40px;">
+        <div class="step-sub" style="margin-bottom: 16px;">// Timeline window</div>
+        <div class="timeline-chips">
+          <div class="chip selected" onclick="selectChip(this)">MVP Sprint · 2–4 wks</div>
+          <div class="chip" onclick="selectChip(this)">Focused Build · 4–8 wks</div>
+          <div class="chip" onclick="selectChip(this)">Full Product · 2–4 mo</div>
+          <div class="chip" onclick="selectChip(this)">Ongoing Retainer</div>
+        </div>
+      </div>
+      <div class="step-nav">
+        <button class="btn-back" onclick="goStep(1)">← Back</button>
+        <button class="btn-next" onclick="goStep(3)">Generate Output →</button>
+      </div>
+    </div>
+
+    <!-- Step 3 -->
+    <div class="funnel-step" id="step-3">
+      <div class="step-title">Deployment projection</div>
+      <div class="step-sub">// Calculated from 143 completed system deployments.</div>
+      <div class="cockpit">
+        <div class="cockpit-grid">
+          <div class="cockpit-metric">
+            <div class="cockpit-metric-label">Est. MVP Deployment</div>
+            <div class="cockpit-metric-val" id="out-days">—</div>
+            <div class="cockpit-metric-sub">calendar days</div>
+          </div>
+          <div class="cockpit-metric">
+            <div class="cockpit-metric-label">Projected ROI Horizon</div>
+            <div class="cockpit-metric-val" id="out-roi">—</div>
+            <div class="cockpit-metric-sub">months post-launch</div>
+          </div>
+          <div class="cockpit-metric">
+            <div class="cockpit-metric-label">Engagement Tier</div>
+            <div class="cockpit-metric-val" id="out-tier">—</div>
+            <div class="cockpit-metric-sub">recommended</div>
+          </div>
+        </div>
+        <div class="cockpit-team">
+          <div class="cockpit-team-label">Team allocation</div>
+          <div class="team-dots" id="team-dots"></div>
+        </div>
+        <div style="display:flex; gap:16px; justify-content:space-between; align-items:center;">
+          <button class="btn-back" onclick="goStep(2)">← Reconfigure</button>
+          <button class="btn-primary" onclick="document.getElementById('pricing').scrollIntoView({behavior:'smooth'})">Lock Scope & Connect</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section id="pricing">
+  <div class="pricing-header reveal">
+    <div class="pricing-label">Tier Nexus</div>
+    <h2 class="pricing-h2">Engineered pricing</h2>
+  </div>
+  <div class="pricing-tiers reveal">
+
+    <!-- Foundation -->
+    <div class="tier tier-foundation">
+      <svg class="tier-circuit" viewBox="0 0 120 120" fill="none" stroke="white" stroke-width="0.5">
+        <rect x="10" y="10" width="100" height="100" rx="2"/>
+        <line x1="10" y1="40" x2="40" y2="40"/><line x1="80" y1="40" x2="110" y2="40"/>
+        <line x1="40" y1="10" x2="40" y2="80"/><line x1="80" y1="30" x2="80" y2="110"/>
+        <circle cx="40" cy="40" r="4"/><circle cx="80" cy="80" r="4"/>
+        <line x1="40" y1="80" x2="80" y2="80"/>
+      </svg>
+      <div class="tier-name">Foundation</div>
+      <div class="tier-price"><sup>$</sup>8,400</div>
+      <div class="tier-period">per deployment</div>
+      <div class="tier-divider"></div>
+      <ul class="tier-features">
+        <li><span class="feat-icon">›</span>Up to 12-page web system or single-feature mobile</li>
+        <li><span class="feat-icon">›</span>2 senior engineers, 4-week sprint</li>
+        <li><span class="feat-icon">›</span>Design system + component library</li>
+        <li><span class="feat-icon">›</span>CI/CD pipeline + staging environment</li>
+        <li><span class="feat-icon">›</span>2 rounds of revisions</li>
+        <li><span class="feat-icon">›</span>30-day post-launch support window</li>
+      </ul>
+      <button class="tier-cta">Activate Foundation</button>
+    </div>
+
+    <!-- Accelerator -->
+    <div class="tier tier-accelerator">
+      <div class="tier-badge badge-popular">Priority</div>
+      <svg class="tier-circuit" viewBox="0 0 120 120" fill="none" stroke="#00F5FF" stroke-width="0.5">
+        <rect x="5" y="5" width="110" height="110" rx="2"/>
+        <line x1="5" y1="35" x2="35" y2="35"/><line x1="85" y1="35" x2="115" y2="35"/>
+        <line x1="35" y1="5" x2="35" y2="85"/><line x1="85" y1="25" x2="85" y2="115"/>
+        <circle cx="35" cy="35" r="5" fill="#00F5FF20"/><circle cx="85" cy="85" r="5" fill="#00F5FF20"/>
+        <line x1="35" y1="85" x2="85" y2="85"/>
+        <line x1="55" y1="35" x2="55" y2="55"/><line x1="55" y1="55" x2="85" y2="55"/>
+      </svg>
+      <div class="tier-name">Accelerator</div>
+      <div class="tier-price"><sup>$</sup>22,000</div>
+      <div class="tier-period">per deployment</div>
+      <div class="tier-divider"></div>
+      <ul class="tier-features">
+        <li><span class="feat-icon">◆</span>Full-scale product: web + mobile or game MVP</li>
+        <li><span class="feat-icon">◆</span>Dedicated principal engineer + 3 specialists</li>
+        <li><span class="feat-icon">◆</span>AI/ML integration layer included</li>
+        <li><span class="feat-icon">◆</span>Performance-tuned WebGL if required</li>
+        <li><span class="feat-icon">◆</span>Unlimited revisions within scope</li>
+        <li><span class="feat-icon">◆</span>90-day post-launch SLA</li>
+        <li><span class="feat-icon">◆</span>Weekly principal engineer sync calls</li>
+      </ul>
+      <button class="tier-cta">Activate Accelerator</button>
+    </div>
+
+    <!-- NEXUS Max -->
+    <div class="tier tier-max">
+      <div class="tier-badge badge-max">Max</div>
+      <svg class="tier-circuit" viewBox="0 0 120 120" fill="none" stroke="#FFB300" stroke-width="0.5">
+        <rect x="3" y="3" width="114" height="114" rx="2"/>
+        <line x1="3" y1="30" x2="30" y2="30"/><line x1="90" y1="30" x2="117" y2="30"/>
+        <line x1="30" y1="3" x2="30" y2="90"/><line x1="90" y1="20" x2="90" y2="117"/>
+        <circle cx="30" cy="30" r="5" fill="#FFB30020"/><circle cx="90" cy="90" r="5" fill="#FFB30020"/>
+        <line x1="30" y1="90" x2="90" y2="90"/>
+        <line x1="50" y1="30" x2="50" y2="60"/><line x1="50" y1="60" x2="90" y2="60"/>
+        <circle cx="60" cy="45" r="3" fill="#FFB30020"/>
+      </svg>
+      <div class="tier-name">NEXUS Max</div>
+      <div class="tier-price"><sup>$</sup>58,000</div>
+      <div class="tier-period">per deployment</div>
+      <div class="tier-divider"></div>
+      <ul class="tier-features">
+        <li><span class="feat-icon">◈</span>Unlimited scale: full product suite or AAA game</li>
+        <li><span class="feat-icon">◈</span>Dedicated infrastructure team, white-glove onboarding</li>
+        <li><span class="feat-icon">◈</span>Custom GPU + server architecture</li>
+        <li><span class="feat-icon">◈</span>Full AI systems design + deployment</li>
+        <li><span class="feat-icon">◈</span>Unlimited revisions + feature additions</li>
+        <li><span class="feat-icon">◈</span>12-month post-launch support + SLA</li>
+        <li><span class="feat-icon">◈</span>Equity / success-fee structures available</li>
+      </ul>
+      <button class="tier-cta">Activate NEXUS Max</button>
+    </div>
+
+  </div>
+</section>
+
+<!-- DEPLOYMENTS -->
+<section id="deployments">
+  <div class="deploy-header reveal">
+    <div>
+      <div class="deploy-label">Selected deployments</div>
+      <h2 class="deploy-h2">Systems we've shipped</h2>
+    </div>
+    <div class="deploy-scroll-hint">← drag to scroll →</div>
+  </div>
+  <div class="deploy-track reveal" id="deploy-track">
+
+    <div class="deploy-card">
+      <div class="deploy-img" style="background: linear-gradient(135deg, #0a0a14 0%, #111128 100%);">
+        <div class="deploy-mock">
+          <div class="mock-bar wide" style="height:12px; background: linear-gradient(90deg, rgba(0,245,255,0.3), rgba(0,245,255,0.05));"></div>
+          <div style="display:flex; gap:8px; margin-top:4px;">
+            <div style="flex:1; height:60px; background: rgba(0,245,255,0.06); border:1px solid rgba(0,245,255,0.1);"></div>
+            <div style="flex:2; display:flex; flex-direction:column; gap:6px;">
+              <div class="mock-bar accent"></div>
+              <div class="mock-bar mid"></div>
+              <div class="mock-bar short"></div>
+            </div>
+          </div>
+          <div class="mock-bar wide" style="margin-top:8px;"></div>
+          <div class="mock-bar mid"></div>
+        </div>
+        <div class="deploy-overlay">
+          <div class="overlay-stack-label">Tech stack</div>
+          <div class="overlay-stack">
+            <span class="stack-tag">Next.js 15</span>
+            <span class="stack-tag">Supabase</span>
+            <span class="stack-tag">Stripe</span>
+            <span class="stack-tag">Vercel</span>
+          </div>
+        </div>
+      </div>
+      <div class="deploy-info">
+        <div class="deploy-cat">SaaS Platform</div>
+        <div class="deploy-title">Aurel Analytics Dashboard</div>
+        <div class="deploy-meta">Deployed in 18 days · 94k MAU within 3 months</div>
+      </div>
+    </div>
+
+    <div class="deploy-card">
+      <div class="deploy-img" style="background: linear-gradient(135deg, #0e0a0a 0%, #1a0f0f 100%);">
+        <div class="deploy-mock">
+          <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <div style="width:40px; height:40px; border-radius:50%; background: rgba(255,179,0,0.2); border:1px solid rgba(255,179,0,0.3);"></div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px; justify-content:center;">
+              <div class="mock-bar mid" style="background: rgba(255,179,0,0.2);"></div>
+              <div class="mock-bar short" style="background: rgba(255,179,0,0.1);"></div>
+            </div>
+          </div>
+          <div style="height:80px; background: rgba(255,179,0,0.05); border:1px solid rgba(255,179,0,0.1); margin-bottom:8px;"></div>
+          <div class="mock-bar wide" style="background: rgba(255,179,0,0.1);"></div>
+        </div>
+        <div class="deploy-overlay">
+          <div class="overlay-stack-label">Tech stack</div>
+          <div class="overlay-stack">
+            <span class="stack-tag">React Native</span>
+            <span class="stack-tag">Expo</span>
+            <span class="stack-tag">Firebase</span>
+            <span class="stack-tag">RevCat</span>
+          </div>
+        </div>
+      </div>
+      <div class="deploy-info">
+        <div class="deploy-cat">Mobile Platform</div>
+        <div class="deploy-title">Vanta Finance App</div>
+        <div class="deploy-meta">Deployed in 24 days · App Store #4 Finance</div>
+      </div>
+    </div>
+
+    <div class="deploy-card">
+      <div class="deploy-img" style="background: linear-gradient(135deg, #080814 0%, #10102a 100%);">
+        <div class="deploy-mock" style="align-items:center; justify-content:center;">
+          <div style="width:80px; height:80px; border:1px solid rgba(123,79,255,0.4); transform:rotate(45deg); background: rgba(123,79,255,0.1); display:flex; align-items:center; justify-content:center;">
+            <div style="width:40px; height:40px; border:1px solid rgba(123,79,255,0.6); background: rgba(123,79,255,0.2);"></div>
+          </div>
+        </div>
+        <div class="deploy-overlay">
+          <div class="overlay-stack-label">Tech stack</div>
+          <div class="overlay-stack">
+            <span class="stack-tag">Three.js</span>
+            <span class="stack-tag">WebGL</span>
+            <span class="stack-tag">Cannon.js</span>
+            <span class="stack-tag">Node</span>
+          </div>
+        </div>
+      </div>
+      <div class="deploy-info">
+        <div class="deploy-cat">Immersive Experience</div>
+        <div class="deploy-title">Parallax World Builder</div>
+        <div class="deploy-meta">Deployed in 31 days · 2.1M sessions first month</div>
+      </div>
+    </div>
+
+    <div class="deploy-card">
+      <div class="deploy-img" style="background: linear-gradient(135deg, #080e09 0%, #0f1a10 100%);">
+        <div class="deploy-mock">
+          <div style="height:100px; background: rgba(0,200,80,0.06); border:1px solid rgba(0,200,80,0.12); margin-bottom:8px; display:flex; align-items:center; justify-content:center;">
+            <div style="width:60%; height:40px; border:1px solid rgba(0,200,80,0.2); background: rgba(0,200,80,0.08);"></div>
+          </div>
+          <div class="mock-bar wide" style="background: rgba(0,200,80,0.1);"></div>
+          <div class="mock-bar mid" style="background: rgba(0,200,80,0.06);"></div>
+        </div>
+        <div class="deploy-overlay">
+          <div class="overlay-stack-label">Tech stack</div>
+          <div class="overlay-stack">
+            <span class="stack-tag">Next.js</span>
+            <span class="stack-tag">Postgres</span>
+            <span class="stack-tag">OpenAI</span>
+            <span class="stack-tag">AWS</span>
+          </div>
+        </div>
+      </div>
+      <div class="deploy-info">
+        <div class="deploy-cat">AI SaaS</div>
+        <div class="deploy-title">Cortex Document Intelligence</div>
+        <div class="deploy-meta">Deployed in 22 days · $400k ARR at 90 days</div>
+      </div>
+    </div>
+
+    <div class="deploy-card">
+      <div class="deploy-img" style="background: linear-gradient(135deg, #0a0810 0%, #160e1e 100%);">
+        <div class="deploy-mock" style="align-items:center; justify-content:center; gap:12px;">
+          <div style="display:flex; gap:8px;">
+            <div style="width:28px; height:48px; border-radius:4px; background: rgba(123,79,255,0.15); border:1px solid rgba(123,79,255,0.3);"></div>
+            <div style="width:28px; height:60px; border-radius:4px; background: rgba(123,79,255,0.25); border:1px solid rgba(123,79,255,0.4);"></div>
+            <div style="width:28px; height:40px; border-radius:4px; background: rgba(123,79,255,0.1); border:1px solid rgba(123,79,255,0.2);"></div>
+            <div style="width:28px; height:52px; border-radius:4px; background: rgba(123,79,255,0.2); border:1px solid rgba(123,79,255,0.35);"></div>
+          </div>
+        </div>
+        <div class="deploy-overlay">
+          <div class="overlay-stack-label">Tech stack</div>
+          <div class="overlay-stack">
+            <span class="stack-tag">Swift</span>
+            <span class="stack-tag">CoreML</span>
+            <span class="stack-tag">ARKit</span>
+            <span class="stack-tag">CloudKit</span>
+          </div>
+        </div>
+      </div>
+      <div class="deploy-info">
+        <div class="deploy-cat">Mobile / AR</div>
+        <div class="deploy-title">Meridian AR Commerce</div>
+        <div class="deploy-meta">Deployed in 28 days · 4.8★ App Store · 180k DLs</div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-grid reveal">
+    <div class="footer-brand">
+      <div class="footer-logo">NEX<span>U</span>S</div>
+      <p class="footer-desc">Precision deployment studio for founders and principals who don't have time for mediocre execution.</p>
+      <div class="footer-trust">
+        <span class="trust-badge">SOC 2 Type II</span>
+        <span class="trust-badge">NDA Standard</span>
+        <span class="trust-badge">IP: Yours</span>
+      </div>
+    </div>
+    <div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 40px;">
+        <div class="footer-links">
+          <div class="footer-links-title">Capability</div>
+          <ul>
+            <li><a href="#">Web Systems</a></li>
+            <li><a href="#">Mobile Platforms</a></li>
+            <li><a href="#">Immersive / Games</a></li>
+            <li><a href="#">AI Integration</a></li>
+          </ul>
+        </div>
+        <div class="footer-links">
+          <div class="footer-links-title">Engage</div>
+          <ul>
+            <li><a href="#">Scoping Nexus</a></li>
+            <li><a href="#">Pricing Tiers</a></li>
+            <li><a href="#">Case Studies</a></li>
+            <li><a href="#">Contact</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer-cta-block">
+      <div class="footer-cta-label">Ready to ship?</div>
+      <div class="footer-cta-text">Start with a<br>scope call.</div>
+      <button class="btn-primary" onclick="document.getElementById('funnel').scrollIntoView({behavior:'smooth'})">Enter Nexus</button>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="footer-copy">© 2026 NEXUS Studio. All rights reserved.</div>
+    <div class="footer-mono">sys.status: online <span>_</span></div>
+  </div>
+</footer>
+
+<script>
+// ─── CURSOR ───
+const cursor = document.getElementById('cursor');
+const ring = document.getElementById('cursor-ring');
+let mx = 0, my = 0, rx = 0, ry = 0;
+document.addEventListener('mousemove', e => {
+  mx = e.clientX; my = e.clientY;
+  cursor.style.left = mx + 'px';
+  cursor.style.top = my + 'px';
+});
+function animRing() {
+  rx += (mx - rx) * 0.12;
+  ry += (my - ry) * 0.12;
+  ring.style.left = rx + 'px';
+  ring.style.top = ry + 'px';
+  requestAnimationFrame(animRing);
+}
+animRing();
+
+// ─── LOADER ───
+const bar = document.getElementById('loader-bar');
+const loaderText = document.getElementById('loader-text');
+const msgs = ['Initializing systems...','Loading WebGL renderer...','Calibrating mesh lattice...','Allocating team modules...','Engaging Nexus...'];
+let prog = 0, msgIdx = 0;
+const iv = setInterval(() => {
+  prog += Math.random() * 8 + 4;
+  if (prog > 100) prog = 100;
+  bar.style.width = prog + '%';
+  if (prog > (msgIdx + 1) * 20 && msgIdx < msgs.length - 1) {
+    msgIdx++;
+    loaderText.textContent = msgs[msgIdx];
+  }
+  if (prog >= 100) {
+    clearInterval(iv);
+    setTimeout(() => {
+      document.getElementById('loader').classList.add('hidden');
+      document.getElementById('hero-left').classList.add('visible');
+      initScroll();
+    }, 400);
+  }
+}, 60);
+
+// ─── THREE.JS BACKGROUND ───
+(function() {
+  const canvas = document.getElementById('bg-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 0, 40);
+
+  // Wireframe icosahedron lattice
+  const geo = new THREE.IcosahedronGeometry(18, 3);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x00F5FF,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.08
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+
+  // Inner shell
+  const geo2 = new THREE.IcosahedronGeometry(12, 2);
+  const mat2 = new THREE.MeshBasicMaterial({
+    color: 0x7B4FFF,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.04
+  });
+  const mesh2 = new THREE.Mesh(geo2, mat2);
+  scene.add(mesh2);
+
+  // Particles
+  const pCount = 300;
+  const pGeo = new THREE.BufferGeometry();
+  const pPos = new Float32Array(pCount * 3);
+  const pVel = new Float32Array(pCount * 3);
+  for (let i = 0; i < pCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 16 + Math.random() * 8;
+    pPos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+    pPos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+    pPos[i*3+2] = r * Math.cos(phi);
+    pVel[i*3] = (Math.random() - 0.5) * 0.02;
+    pVel[i*3+1] = (Math.random() - 0.5) * 0.02;
+    pVel[i*3+2] = (Math.random() - 0.5) * 0.02;
+  }
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  const pMat = new THREE.PointsMaterial({ color: 0x00F5FF, size: 0.12, transparent: true, opacity: 0.6 });
+  const particles = new THREE.Points(pGeo, pMat);
+  scene.add(particles);
+
+  let targetX = 0, targetY = 0, currentX = 0, currentY = 0;
+  document.addEventListener('mousemove', e => {
+    targetX = (e.clientX / window.innerWidth - 0.5) * 0.3;
+    targetY = (e.clientY / window.innerHeight - 0.5) * 0.2;
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  let t = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+    t += 0.005;
+    currentX += (targetX - currentX) * 0.03;
+    currentY += (targetY - currentY) * 0.03;
+    mesh.rotation.x = t * 0.08 + currentY;
+    mesh.rotation.y = t * 0.12 + currentX;
+    mesh2.rotation.x = -t * 0.06 + currentY * 0.5;
+    mesh2.rotation.y = -t * 0.09 + currentX * 0.5;
+    particles.rotation.y = t * 0.04;
+    particles.rotation.x = t * 0.02;
+    // Subtle pulsing
+    mat.opacity = 0.06 + Math.sin(t * 1.2) * 0.02;
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+// ─── NAV SCROLL ───
+window.addEventListener('scroll', () => {
+  document.getElementById('nav').classList.toggle('scrolled', window.scrollY > 60);
+});
+
+// ─── SCROLL REVEAL ───
+function initScroll() {
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+}
+
+// ─── FUNNEL ───
+let selectedCat = null;
+const sliders = { complexity: 5, ai: 3, visual: 4, timeline: 5 };
+
+function selectCat(el, cat) {
+  document.querySelectorAll('.cat-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedCat = cat;
+  document.getElementById('next-1').disabled = false;
+}
+
+function updateMatrix(key, val) {
+  sliders[key] = parseInt(val);
+  document.getElementById('v-' + key).textContent = val;
+  // Update slider track fill
+  const slider = document.getElementById('s-' + key);
+  const pct = (val - 1) / 9 * 100;
+  slider.style.background = `linear-gradient(to right, var(--cyan) 0%, var(--cyan) ${pct}%, var(--border) ${pct}%, var(--border) 100%)`;
+}
+
+// Init slider fills
+['complexity','ai','visual','timeline'].forEach(k => updateMatrix(k, sliders[k]));
+
+function selectChip(el) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function goStep(n) {
+  document.querySelectorAll('.funnel-step').forEach(s => s.classList.remove('active'));
+  document.getElementById('step-' + n).classList.add('active');
+
+  // Update progress
+  [1,2,3].forEach(i => {
+    const ps = document.getElementById('ps-' + i);
+    ps.classList.remove('active', 'done');
+    if (i < n) ps.classList.add('done');
+    else if (i === n) ps.classList.add('active');
+  });
+  [1,2].forEach(i => {
+    const pl = document.getElementById('pl-' + i);
+    pl.classList.remove('filled');
+    if (i < n) pl.classList.add('filled');
+  });
+
+  if (n === 3) computeOutput();
+}
+
+function computeOutput() {
+  const total = sliders.complexity + sliders.ai + sliders.visual + sliders.timeline;
+  const days = Math.round(14 + total * 1.8);
+  const roi = (3 + total * 0.22).toFixed(1);
+  const tierName = total < 20 ? 'Foundation' : total < 30 ? 'Accelerator' : 'NEXUS Max';
+  const teamSize = total < 20 ? 3 : total < 30 ? 5 : 8;
+  const roles = ['PE','SE','DE','BE','ML','QA','DP','XR'];
+
+  animateValue('out-days', days + 'd');
+  animateValue('out-roi', roi + 'mo');
+  animateValue('out-tier', tierName);
+
+  const dots = document.getElementById('team-dots');
+  dots.innerHTML = '';
+  for (let i = 0; i < teamSize; i++) {
+    const d = document.createElement('div');
+    d.className = 'team-dot';
+    d.textContent = roles[i];
+    d.style.animationDelay = (i * 0.1) + 's';
+    d.style.opacity = '0';
+    dots.appendChild(d);
+    setTimeout(() => { d.style.opacity = '1'; d.style.transition = 'opacity 0.3s, box-shadow 0.3s'; }, i * 100);
+  }
+}
+
+function animateValue(id, val) {
+  const el = document.getElementById(id);
+  el.style.opacity = '0';
+  setTimeout(() => {
+    el.textContent = val;
+    el.style.opacity = '1';
+    el.style.transition = 'opacity 0.4s';
+  }, 200);
+}
+
+// ─── DRAGGABLE SCROLL ───
+const track = document.getElementById('deploy-track');
+let isDragging = false, startX, scrollLeft;
+track.addEventListener('mousedown', e => {
+  isDragging = true; startX = e.pageX - track.offsetLeft; scrollLeft = track.scrollLeft;
+});
+track.addEventListener('mouseleave', () => isDragging = false);
+track.addEventListener('mouseup', () => isDragging = false);
+track.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  e.preventDefault();
+  const x = e.pageX - track.offsetLeft;
+  track.scrollLeft = scrollLeft - (x - startX);
+});
+</script>
+</body>
+</html>
